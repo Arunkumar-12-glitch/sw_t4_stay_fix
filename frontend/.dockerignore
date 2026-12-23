@@ -1,5 +1,6 @@
 node_modules
 .next
+out
 dist
 build
 coverage
@@ -15,3 +16,5 @@ coverage
 logs
 
 README.md
+.vscode
+.idea
