@@ -19,7 +19,7 @@ services:
     ports:
       - "3000:3000"
 
-    command: npm run dev -- --hostname 0.0.0.0 --webpack
+    command: npm run dev -- --hostname 0.0.0.0
 
 volumes:
   frontend_node_modules:
