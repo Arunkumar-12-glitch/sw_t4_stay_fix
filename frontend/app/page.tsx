@@ -1,17 +1,23 @@
+import { Navbar } from "@/components/Navbar";
+import { HeroSection } from "@/components/HeroSection";
+import { HowItWorksSection } from "@/components/HowItWorksSection";
+import { FeaturesSection } from "@/components/FeaturesSection";
+import { CustomersSection } from "@/components/CustomersSection";
+import { FaqSection } from "@/components/FaqSection";
+import { CtaFooter } from "@/components/CtaFooter";
+
 export default function Home() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center">
-      <h1 className="text-5xl font-bold">
-        StayFix
-      </h1>
-
-      <p className="mt-4 text-xl">
-        Hostel Complaint Tracking System
-      </p>
-
-      <p className="mt-2 text-green-500">
-        Docker Development Environment is Running
-      </p>
-    </main>
+    <div className="flex min-h-screen flex-col">
+      <Navbar />
+      <main id="main-content" className="flex-1">
+        <HeroSection />
+        <HowItWorksSection />
+        <FeaturesSection />
+        <CustomersSection />
+        <FaqSection />
+      </main>
+      <CtaFooter />
+    </div>
   );
 }
