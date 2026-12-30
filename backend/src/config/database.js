@@ -6,8 +6,15 @@ const pool = process.env.DATABASE_URL
   ? new Pool({
       connectionString: process.env.DATABASE_URL,
       ssl: process.env.DATABASE_SSL === "true" ? { rejectUnauthorized: false } : false,
+      connectionTimeoutMillis: Number(process.env.HEALTH_CHECK_TIMEOUT_MS) || 3000,
     })
   : null;
+
+if (pool) {
+  pool.on("error", (error) => {
+    console.error(`PostgreSQL pool error: ${error.message}`);
+  });
+}
 
 async function initializeDatabase() {
   if (!pool) return false;

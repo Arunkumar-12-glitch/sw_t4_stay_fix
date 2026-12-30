@@ -44,6 +44,15 @@ jobs:
   docker-check:
     runs-on: ubuntu-latest
 
+    env:
+      POSTGRES_USER: stayfix
+      POSTGRES_PASSWORD: ci_test_password
+      POSTGRES_DB: stayfix_db
+      JWT_SECRET: ci_only_test_secret
+      FRONTEND_PORT: 3000
+      BACKEND_PORT: 5000
+      NGINX_PORT: 8080
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -51,5 +60,11 @@ jobs:
       - name: Validate Docker Compose
         run: docker compose config --quiet
 
+      - name: Validate Development Docker Compose
+        run: docker compose -f compose.yaml -f compose.dev.yaml config --quiet
+
       - name: Build frontend Docker image
         run: docker compose build frontend
+
+      - name: Build backend Docker image
+        run: docker compose build backend
