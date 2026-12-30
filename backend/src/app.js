@@ -43,22 +43,78 @@ function normalizeStatus(status) {
   return match || null;
 }
 
-app.get("/api/health", async (_req, res) => {
-  let database = "not-configured";
-  if (databaseReady) {
-    try {
-      await db.query("SELECT 1");
-      database = "connected";
-    } catch {
-      database = "disconnected";
-    }
-  }
-  res.status(databaseReady && database !== "connected" ? 503 : 200).json({
-    status: "ok",
-    database,
-  });
+const HEALTH_CHECK_TIMEOUT_MS = Number(process.env.HEALTH_CHECK_TIMEOUT_MS) || 3000;
 
-  app.get("/health", (_req, res) => res.json({ status: "ok" }));
+async function withTimeout(promise, timeoutMs) {
+  let timer;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Health check timed out")), timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function checkDatabase() {
+  if (!db.pool) return "disconnected";
+  try {
+    await withTimeout(db.query("SELECT 1"), HEALTH_CHECK_TIMEOUT_MS);
+    return "connected";
+  } catch {
+    return "disconnected";
+  }
+}
+
+async function checkFrontend() {
+  const frontendUrl = process.env.FRONTEND_URL || "http://frontend:3000";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), HEALTH_CHECK_TIMEOUT_MS);
+  try {
+    const healthUrl = new URL("/api/health", frontendUrl);
+    const response = await fetch(healthUrl, {
+      method: "GET",
+      signal: controller.signal,
+      headers: { Accept: "application/json" },
+    });
+    return response.ok ? "connected" : "disconnected";
+  } catch {
+    return "disconnected";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Comprehensive system health check (backend + database + frontend)
+app.get("/api/health", async (_req, res) => {
+  const [database, frontend] = await Promise.all([
+    checkDatabase(),
+    checkFrontend(),
+  ]);
+  const backend = "connected";
+  const isHealthy = database === "connected" && frontend === "connected";
+
+  res.set("Cache-Control", "no-store").status(isHealthy ? 200 : 503).json({
+    status: isHealthy ? "ok" : "degraded",
+    database,
+    frontend,
+    backend,
+  });
+});
+
+// Backend readiness endpoint for Docker health checks (independent of frontend)
+app.get("/health", async (_req, res) => {
+  const database = await checkDatabase();
+  const isReady = database === "connected";
+
+  res.set("Cache-Control", "no-store").status(isReady ? 200 : 503).json({
+    status: isReady ? "ok" : "degraded",
+    database,
+    backend: "connected",
+  });
 });
 
 app.post(["/api/auth/signup", "/api/signup"], async (req, res) => {
@@ -278,13 +334,23 @@ app.use((error, _req, res, _next) => {
   res.status(500).json({ error: "Internal server error." });
 });
 
+let databaseInitPromise = null;
+
 async function setDatabaseReady() {
   if (!db.pool) return;
-  try {
-    databaseReady = await db.initializeDatabase();
-  } catch (error) {
-    console.error(`Database initialization failed: ${error.message}`);
+  if (databaseReady) return;
+  if (!databaseInitPromise) {
+    databaseInitPromise = db
+      .initializeDatabase()
+      .then((ready) => {
+        databaseReady = ready;
+      })
+      .catch((error) => {
+        databaseInitPromise = null;
+        console.error(`Database initialization failed: ${error.message}`);
+      });
   }
+  await databaseInitPromise;
 }
 
 setDatabaseReady();
